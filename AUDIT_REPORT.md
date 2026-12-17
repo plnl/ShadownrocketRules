@@ -32,7 +32,7 @@
 ### 3. 无效规则
 - `sr_cnip_ad.db` / `sr_top500_banlist_ad.db`：各 20 条 `DOMAIN-SUFFIX` 带前导点（如 `.maizhenai.cn`、`.criteo.com`），格式不规范。
 - `sr_proxy_list.db`：**76 条无顶级域的无效 DOMAIN-SUFFIX**，如 `windows`、`office`、`yahoo`、`guge`、`porn`、`bloomberg`、`playstation`、`sony`、`mcdonalds` 等——这类规则会过度匹配（任何以该词结尾的域名都会被代理），属于错误/污染数据。
-- `8.8.8.8/32`、`8.8.4.4/32` 被 REJECT：与配置自身 DNS 设定冲突，可能造成解析异常。
+- `8.8.8.8/32`、`8.8.4.4/32` 被 REJECT：初判疑似与 DNS 设定冲突，但经用户确认这是其有意修改，属于白名单前置规则，**予以保留**（见下方"用户自定义规则"）。
 
 ### 4. 策略冲突（12 组）
 11 个广告域名在广告库中被 REJECT、却在 `sr_proxy_list.db` 中被 PROXY，例如 `google-analytics.com`、`doubleclick.net`、`taboola.com`、`googlesyndication.com`、`addthis.com`、`googleadservices.com` 等。另有 1 组 `FINAL` 同时存在 PROXY 与策略选择。**正确做法应为 REJECT 优先**（避免广告域名被代理放行）。
@@ -45,7 +45,7 @@
 2. **去广告规则重建**：合并三个库的 REJECT 规则 → 去重 → 修复前导点 → 剔除无 TLD 与 DNS IP 规则 → 广告域名 REJECT 优先，得到 **16,251 条**干净规则，输出为 `rules/AdLocal.list`。
 3. **补充活跃广告源**：加入 `privacy-protection-tools/anti-AD` 的 Surge 规则（10 万+ 条，当天更新，中文区命中率最高）作为第二层广告过滤。
 4. **保留有效增值内容**：原配置的 500 条 URL Rewrite 拦截规则、214 条 Script（去广告脚本，外部 URL 实测可用）、MITM hostname 全部保留。
-5. **修正 General 设置**：采用 DoH/DoT 防泄漏 DNS、完善 skip-proxy/tun-excluded-routes、block-quic。
+5. **General 与用户自定义规则按 sr_cnip_ad.db 原样保留**：用户明确要求 `[General]` 基础设置以 `sr_cnip_ad.db` 为准（含其加入的内网段 `10.82.13.0/24`、`100.99.13.0/24` 与 DNS `system,114.114.114.114,112.124.47.27,8.8.8.8,8.8.4.4`）；`lxp.club` 及其前面的 7 条自定义规则（含 `8.8.8.8/32`、`8.8.4.4/32` REJECT）原样置于 Rule 段最高优先级。`update-url` 例外：保留指向本配置自身的地址，避免自更新链路回退到已归档的 h2y 旧配置。
 
 ---
 

@@ -1,8 +1,10 @@
 # NAME: AdLocal
 # 来源: 合并 sr_cnip_ad / sr_top500_banlist_ad / sr_proxy_list 三库广告规则
-# 处理: 去重、修复前导点(如 .xxx.com -> xxx.com)、剔除无效域名与 Google DNS IP、广告域名 REJECT 优先
-# TOTAL: 16251
+# 处理: 去重、修复前导点、剔除无效域名；保留用户自定义的 8.8.8.8/32、8.8.4.4/32 REJECT
+# TOTAL: 16253
 DOMAIN-SUFFIX,msmp.abchina.com.cn
+IP-CIDR,8.8.4.4/32
+IP-CIDR,8.8.8.8/32
 DOMAIN-SUFFIX,ad.12306.cn
 DOMAIN-SUFFIX,eclick.baidu.com
 DOMAIN-SUFFIX,entry.baidu.com
