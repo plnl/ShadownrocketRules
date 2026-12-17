@@ -34,6 +34,24 @@ macOS / iOS 端使用 [`perfect_rules.conf`](./Shadowrocket/perfect_rules.conf)�
 https://raw.githubusercontent.com/plnl/ShadownrocketRules/main/Shadowrocket/perfect_rules.conf
 ```
 
+### 优化版去广告配置（推荐）
+
+[`optimal_adblock.conf`](./Shadowrocket/optimal_adblock.conf) 是在校验三份传统规则库（cnip / top500 / proxy_list）后重建的增强配置，特点：
+
+- **双层广告拦截**：本地清洗合并的 16,251 条广告规则（`rules/AdLocal.list`）+ 活跃维护的 [anti-AD](https://github.com/privacy-protection-tools/anti-AD) 10 万+ 条规则。
+- **分流全部复活**：原配置依赖的 `whatshub.top` 规则集已失效，改用本仓库持续维护的 `rules/*.list`，实测全部可用。
+- **保留增值内容**：500 条 URL Rewrite 拦截、214 条去广告脚本、MITM 配置。
+
+远程配置地址：
+
+```text
+https://raw.githubusercontent.com/plnl/ShadownrocketRules/main/Shadowrocket/optimal_adblock.conf
+```
+
+规则校验与优化详情见 [`AUDIT_REPORT.md`](./AUDIT_REPORT.md)。
+
+> 策略组名称（如 `香港节点`、`Netflix`）需与你的订阅节点命名匹配，导入后按需微调。
+
 ---
 
 ## Clash Mi
