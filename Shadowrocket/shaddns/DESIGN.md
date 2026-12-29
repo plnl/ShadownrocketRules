@@ -65,7 +65,7 @@
 | Provider 适配 | `syncCloudflare` / `syncAliyun` / `syncTencent` | 凭证校验、记录查询、更新、创建、错误分类 |
 | 本地存储 | `$persistentStore` | `shaddns.config`（规范化后的配置）、`shaddns.state`（上次 IP、逐记录同步状态、配置指纹、通知节流标记、并发锁） |
 | VPS 白名单脚本 | `vps/shaddns-whitelist.sh` | 白名单 CRUD、域名解析、nft 规则生成、预检/应用/回滚、systemd 持久化 |
-| 测试 | `tests/run-tests.js` | 在 Node 中模拟 Shadowrocket 运行环境，24 项断言 |
+| 测试 | `tests/run-tests.js` | 在 Node 中模拟 Shadowrocket 运行环境，28 项断言 |
 
 ### 2.3 脚本入口与生命周期
 
@@ -202,7 +202,7 @@ list(name,type) ──有记录──► 值归一化比较相等 且 (TTL 未�
 
 ### 5.2 自动刷新调度
 
-Shadowrocket 的 `type=cron` 脚本按 `cronexpr` 触发（默认 `*/10 * * * *`）。本模块不自带定时器，调度由宿主完成；模块内靠状态快速路径保证「IP 未变时每次触发只有 1 次 IP 回显请求，0 次厂商 API 请求」。iOS 后台调度可能延迟，属于平台限制（README 已说明）。
+Shadowrocket 的 `type=cron` 脚本按 `cronexpr` 触发（默认 `*/5 * * * *`）。本模块不自带定时器，调度由宿主完成；模块内靠状态快速路径保证「IP 未变时每次触发只有 1 次 IP 回显请求，0 次厂商 API 请求」。iOS 后台调度可能延迟，属于平台限制（README 已说明）。
 
 ### 5.3 公网 IP 检测
 
@@ -319,7 +319,7 @@ cron/手动触发 → 检测家宽新 IP → 更新 home.example.com 的 A 记�
 
 ## 8. 验证要点
 
-### 8.1 自动化（`node tests/run-tests.js`，24 项全过）
+### 8.1 自动化（`node tests/run-tests.js`，28 项全过）
 
 | 类别 | 用例 |
 | --- | --- |
