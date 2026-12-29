@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShadDNS 配置生成器</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --line:#dcdfe6; --text:#1f2329; --muted:#6b7280; --pri:#2563eb; --pri-d:#1d4ed8; --ok:#16a34a; --err:#dc2626; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin-bottom: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; }
+  .steps { background: #eff6ff; border-color: #bfdbfe; color: #1e3a8a; font-size: 13px; }
+  .steps ol { margin: 6px 0 0; padding-left: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 12px; }
+  .grid .col2 { grid-column: span 2; }
+  .grid .col4 { grid-column: span 4; }
+  label.f { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 3px; }
+  input[type=text], input[type=password], input[type=number], select, textarea {
+    width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--text); background: #fff;
+  }
+  textarea { resize: vertical; }
+  .rec { border: 1px dashed var(--line); border-radius: 8px; padding: 12px; margin-bottom: 12px; background: #fafbfc; }
+  .rec-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .rec-head b { font-size: 13px; }
+  .rec-head .del { margin-left: auto; }
+  .chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text); }
+  .row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { padding: 8px 14px; border-radius: 7px; border: 1px solid var(--line); background: #fff; font-size: 13px; cursor: pointer; }
+  button.pri { background: var(--pri); border-color: var(--pri); color: #fff; }
+  button.pri:hover { background: var(--pri-d); }
+  button:hover { border-color: #b8bfc9; }
+  button.danger { color: var(--err); }
+  .hidden { display: none !important; }
+  #linkOut { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; min-height: 78px; }
+  .msg { font-size: 12px; margin-top: 6px; word-break: break-all; }
+  .msg.err { color: var(--err); }
+  .msg.ok { color: var(--ok); }
+  .tip { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  details summary { cursor: pointer; font-size: 13px; color: var(--pri); }
+  @media (max-width: 640px) { .grid { grid-template-columns: repeat(2, 1fr); } .grid .col4 { grid-column: span 2; } .grid .col2 { grid-column: span 2; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ShadDNS 配置生成器</h1>
+  <div class="sub">用于生成 Shadowrocket ShadDNS 模块的配置链接（<code>http://shaddns.set/set?data=…</code>）。页面完全在本地运行，不上传任何数据。</div>
+
+  <div class="card steps">
+    <b>使用步骤</b>
+    <ol>
+      <li>在 Shadowrocket「配置 → 模块」导入 ShadDNS 模块并启用（保持 VPN 已连接）。</li>
+      <li>在本页填好域名、解析记录和厂商凭证，点「生成配置链接」并复制。</li>
+      <li>把链接发到 iPhone，用 <b>Safari 打开该链接</b>（链接以 <code>http://shaddns.set/</code> 开头）。</li>
+      <li>看到「ShadDNS 配置已保存」通知即完成；之后可打开 <code>http://shaddns.set/refresh</code> 手动刷新，<code>http://shaddns.set/status</code> 查看状态。</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>全局设置</h2>
+    <div class="grid">
+      <label class="f">通知策略
+        <select id="notify">
+          <option value="change">change — 仅 IP 变更或失败时通知（默认）</option>
+          <option value="always">always — 每次刷新都通知</option>
+          <option value="error">error — 仅失败时通知</option>
+          <option value="none">none — 不通知（只能看 /status）</option>
+        </select>
+      </label>
+      <label class="f">手动刷新的去抖秒数（min_interval）
+        <input type="number" id="min_interval" min="0" placeholder="0 或留空 = 不去抖">
+      </label>
+      <label class="f">IP 检测出口策略（可选）
+        <input type="text" id="ip_policy" placeholder="如 DIRECT（留空 = 跟随规则）">
+      </label>
+      <label class="f">IPv4 检测源（可选，逗号分隔）
+        <input type="text" id="ip_urls" placeholder="留空 = 4.ipw.cn, myip.ipip.net, api-ipv4.ip.sb/ip">
+      </label>
+    </div>
+    <div class="tip">提示：检测「本机公网出口 IP」时，默认源为国内明文 IP 回显站，按你的分流规则一般会直连；若你的规则把国外流量全走代理、且有 DIRECT 规则匹配国内域名，检测到的就是家宽公网 IP。若检测到的是代理出口 IP，请确认上述域名走 DIRECT，或把 ip_policy 设为 DIRECT。</div>
+  </div>
+
+  <div class="card">
+    <h2>解析记录 <span id="recCount" style="color:var(--muted);font-weight:400;font-size:12px"></span></h2>
+    <div id="records"></div>
+    <div class="row-actions">
+      <button type="button" onclick="addRecord()">＋ 添加解析记录</button>
+      <button type="button" onclick="loadDemo()">填入示例（Cloudflare）</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row-actions">
+      <button type="button" class="pri" onclick="generate()">生成配置链接</button>
+      <button type="button" onclick="copyLink()">复制链接</button>
+      <button type="button" onclick="copyJson()">复制 JSON</button>
+    </div>
+    <div id="msg" class="msg"></div>
+    <textarea id="linkOut" readonly placeholder="点击「生成配置链接」后，这里会出现 http://shaddns.set/set?data=... 链接"></textarea>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>高级：直接粘贴 / 导入 JSON 配置</summary>
+      <p class="tip">已生成的 JSON 会同步显示在这里；也可以粘贴一段已有 JSON 后点「导入到表单」。</p>
+      <textarea id="jsonBox" rows="8" placeholder='{"records":[...]}'></textarea>
+      <div class="row-actions" style="margin-top:8px">
+        <button type="button" onclick="importJson()">导入到表单</button>
+        <button type="button" onclick="generateFromJson()">直接用这段 JSON 生成链接</button>
+      </div>
+    </details>
+    <p class="tip" style="margin-top:10px">安全提示：配置链接里编码了你的厂商 API 凭证（仅做了编码，不是加密）。不要分享给他人；导入完成后可删除浏览器历史 / 聊天记录里的这条链接，并可在 Shadowrocket 中通过 <code>http://shaddns.set/clear</code> 一键清空。</p>
+  </div>
+</div>
+
+<script>
+var PROVIDERS = { cloudflare: "Cloudflare", aliyun: "阿里云 DNS", tencent: "腾讯云 DNSPod" };
+var seq = 0;
+
+function $(id) { return document.getElementById(id); }
+
+function recTemplate(id) {
+  return '' +
+  '<div class="rec" data-id="' + id + '">' +
+    '<div class="rec-head"><b>记录 ' + id + '</b>' +
+      '<label class="chk"><input type="checkbox" class="r-enabled" checked> 启用</label>' +
+      '<button type="button" class="del danger" onclick="removeRecord(' + id + ')">删除</button>' +
+    '</div>' +
+    '<div class="grid">' +
+      '<label class="f">厂商' +
+        '<select class="r-provider" onchange="onProviderChange(' + id + ')">' +
+          '<option value="cloudflare">Cloudflare</option>' +
+          '<option value="aliyun">阿里云 DNS</option>' +
+          '<option value="tencent">腾讯云 DNSPod</option>' +
+        '</select>' +
+      '</label>' +
+      '<label class="f">域名（主域名）<input type="text" class="r-domain" placeholder="example.com"></label>' +
+      '<label class="f">子域名<input type="text" class="r-sub" placeholder="@ = 根域名，或 home"></label>' +
+      '<label class="f">记录类型' +
+        '<select class="r-type"><option value="A">A（IPv4）</option><option value="AAAA">AAAA（IPv6）</option></select>' +
+      '</label>' +
+      '<label class="f">TTL（秒）<input type="number" class="r-ttl" min="1" max="86400" placeholder="留空 = 默认/保持"></label>' +
+      '<label class="f">备注（可选）<input type="text" class="r-name" placeholder="如 家里 A 记录"></label>' +
+      '<label class="chk" style="align-self:end;padding-bottom:6px"><input type="checkbox" class="r-create"> 记录不存在时自动创建</label>' +
+
+      // Cloudflare
+      '<div class="col4 cf-fields">' +
+        '<div class="grid">' +
+          '<label class="f col2">API Token（推荐，权限 Zone:Read + DNS:Edit）<input type="password" class="cf-token" autocomplete="off" placeholder="Bearer Token"></label>' +
+          '<label class="f">Zone ID（可选，留空自动查询）<input type="text" class="cf-zone" placeholder="留空即可"></label>' +
+          '<label class="chk" style="align-self:end;padding-bottom:6px"><input type="checkbox" class="cf-proxied"> 开启代理（橙云，TTL 自动为 1）</label>' +
+          '<label class="f">或 Global API Key 方式 — Email<input type="text" class="cf-email" autocomplete="off" placeholder="可选"></label>' +
+          '<label class="f">Global API Key<input type="password" class="cf-key" autocomplete="off" placeholder="可选"></label>' +
+        '</div>' +
+      '</div>' +
+
+      // 阿里云
+      '<div class="col4 ali-fields hidden">' +
+        '<div class="grid">' +
+          '<label class="f col2">AccessKey ID<input type="text" class="ali-id" autocomplete="off" placeholder="LTAI..."></label>' +
+          '<label class="f col2">AccessKey Secret<input type="password" class="ali-secret" autocomplete="off"></label>' +
+          '<label class="f col2">解析线路 Line（可选）<input type="text" class="ali-line" placeholder="留空 = default"></label>' +
+        '</div>' +
+      '</div>' +
+
+      // 腾讯云
+      '<div class="col4 tx-fields hidden">' +
+        '<div class="grid">' +
+          '<label class="f col2">SecretId<input type="text" class="tx-id" autocomplete="off" placeholder="AKID..."></label>' +
+          '<label class="f col2">SecretKey<input type="password" class="tx-key" autocomplete="off"></label>' +
+          '<label class="f col2">解析线路（可选）<input type="text" class="tx-line" placeholder="留空 = 默认"></label>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function addRecord(preset) {
+  seq++;
+  var box = document.createElement("div");
+  box.innerHTML = recTemplate(seq);
+  var el = box.firstChild;
+  $("records").appendChild(el);
+  if (preset) fillRecord(el, preset);
+  updateCount();
+  return el;
+}
+
+function removeRecord(id) {
+  var el = document.querySelector('.rec[data-id="' + id + '"]');
+  if (el) el.remove();
+  updateCount();
+}
+
+function updateCount() {
+  var n = document.querySelectorAll(".rec").length;
+  $("recCount").textContent = n ? "（" + n + " 条）" : "（还没有记录）";
+}
+
+function onProviderChange(id) {
+  var el = document.querySelector('.rec[data-id="' + id + '"]');
+  if (!el) return;
+  var p = el.querySelector(".r-provider").value;
+  el.querySelector(".cf-fields").classList.toggle("hidden", p !== "cloudflare");
+  el.querySelector(".ali-fields").classList.toggle("hidden", p !== "aliyun");
+  el.querySelector(".tx-fields").classList.toggle("hidden", p !== "tencent");
+}
+
+function val(el, sel) { var n = el.querySelector(sel); return n ? n.value.trim() : ""; }
+function chk(el, sel) { var n = el.querySelector(sel); return n ? n.checked : false; }
+
+function readRecord(el) {
+  var p = val(el, ".r-provider");
+  var r = {
+    provider: p,
+    domain: val(el, ".r-domain"),
+    subdomain: val(el, ".r-sub") || "@",
+    type: val(el, ".r-type") || "A"
+  };
+  var ttl = val(el, ".r-ttl");
+  if (ttl !== "") r.ttl = parseInt(ttl, 10);
+  var name = val(el, ".r-name");
+  if (name) r.name = name;
+  if (chk(el, ".r-create")) r.create = true;
+  if (!chk(el, ".r-enabled")) r.enabled = false;
+  if (p === "cloudflare") {
+    var token = val(el, ".cf-token");
+    var email = val(el, ".cf-email");
+    var key = val(el, ".cf-key");
+    var cred = {};
+    if (token) cred.api_token = token;
+    if (email && key) { cred.email = email; cred.api_key = key; }
+    r.credentials = cred;
+    if (chk(el, ".cf-proxied")) r.proxied = true;
+    var zone = val(el, ".cf-zone");
+    if (zone) r.zone_id = zone;
+  } else if (p === "aliyun") {
+    r.credentials = { access_key_id: val(el, ".ali-id"), access_key_secret: val(el, ".ali-secret") };
+    var line = val(el, ".ali-line");
+    if (line) r.line = line;
+  } else if (p === "tencent") {
+    r.credentials = { secret_id: val(el, ".tx-id"), secret_key: val(el, ".tx-key") };
+    var tline = val(el, ".tx-line");
+    if (tline) r.line = tline;
+  }
+  return r;
+}
+
+function fillRecord(el, r) {
+  el.querySelector(".r-provider").value = r.provider || "cloudflare";
+  onProviderChange(el.getAttribute("data-id"));
+  el.querySelector(".r-domain").value = r.domain || "";
+  el.querySelector(".r-sub").value = r.subdomain && r.subdomain !== "@" ? r.subdomain : (r.subdomain === "@" ? "@" : "");
+  el.querySelector(".r-type").value = r.type || "A";
+  if (r.ttl !== undefined && r.ttl !== null) el.querySelector(".r-ttl").value = r.ttl;
+  if (r.name) el.querySelector(".r-name").value = r.name;
+  el.querySelector(".r-create").checked = !!r.create;
+  el.querySelector(".r-enabled").checked = r.enabled !== false;
+  var c = r.credentials || {};
+  if (r.provider === "cloudflare") {
+    if (c.api_token) el.querySelector(".cf-token").value = c.api_token;
+    if (c.email) el.querySelector(".cf-email").value = c.email;
+    if (c.api_key) el.querySelector(".cf-key").value = c.api_key;
+    if (r.proxied) el.querySelector(".cf-proxied").checked = true;
+    if (r.zone_id) el.querySelector(".cf-zone").value = r.zone_id;
+  } else if (r.provider === "aliyun") {
+    el.querySelector(".ali-id").value = c.access_key_id || "";
+    el.querySelector(".ali-secret").value = c.access_key_secret || "";
+    if (r.line) el.querySelector(".ali-line").value = r.line;
+  } else if (r.provider === "tencent") {
+    el.querySelector(".tx-id").value = c.secret_id || "";
+    el.querySelector(".tx-key").value = c.secret_key || "";
+    if (r.line) el.querySelector(".tx-line").value = r.line;
+  }
+}
+
+function collectConfig() {
+  var cards = Array.prototype.slice.call(document.querySelectorAll(".rec"));
+  if (!cards.length) throw new Error("请至少添加一条解析记录");
+  var records = [];
+  for (var i = 0; i < cards.length; i++) {
+    var r = readRecord(cards[i]);
+    if (!r.domain) throw new Error("记录 " + (i + 1) + " 缺少域名");
+    if (r.provider === "cloudflare" && !r.credentials.api_token && !(r.credentials.email && r.credentials.api_key)) {
+      throw new Error("记录 " + (i + 1) + "（Cloudflare）需要 API Token，或 Email + Global API Key");
+    }
+    if (r.provider === "aliyun" && (!r.credentials.access_key_id || !r.credentials.access_key_secret)) {
+      throw new Error("记录 " + (i + 1) + "（阿里云）需要 AccessKey ID 与 AccessKey Secret");
+    }
+    if (r.provider === "tencent" && (!r.credentials.secret_id || !r.credentials.secret_key)) {
+      throw new Error("记录 " + (i + 1) + "（腾讯云）需要 SecretId 与 SecretKey");
+    }
+    records.push(r);
+  }
+  var cfg = { notify: $("notify").value, records: records };
+  var mi = $("min_interval").value.trim();
+  if (mi !== "") cfg.min_interval = parseInt(mi, 10) || 0;
+  var pol = $("ip_policy").value.trim();
+  if (pol) cfg.ip_policy = pol;
+  var urls = $("ip_urls").value.trim();
+  if (urls) {
+    cfg.ip_urls = urls.split(/[\s,，]+/).map(function (s) { return s.trim(); }).filter(function (s) { return /^https?:\/\//i.test(s); });
+    if (!cfg.ip_urls.length) delete cfg.ip_urls;
+  }
+  return cfg;
+}
+
+function b64url(str) {
+  var bytes = new TextEncoder().encode(str);
+  var bin = "";
+  for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function setMsg(text, cls) {
+  var m = $("msg");
+  m.textContent = text || "";
+  m.className = "msg" + (cls ? " " + cls : "");
+}
+
+function buildLink(cfg) {
+  return "http://shaddns.set/set?data=" + b64url(JSON.stringify(cfg));
+}
+
+function generate() {
+  try {
+    var cfg = collectConfig();
+    var json = JSON.stringify(cfg, null, 2);
+    $("jsonBox").value = json;
+    $("linkOut").value = buildLink(cfg);
+    setMsg("已生成。请复制链接并在 iPhone 的 Safari 中打开（保持 Shadowrocket 已连接）。", "ok");
+  } catch (e) {
+    setMsg(e.message || String(e), "err");
+  }
+}
+
+function generateFromJson() {
+  try {
+    var cfg = JSON.parse($("jsonBox").value);
+    if (!cfg || !Array.isArray(cfg.records) || !cfg.records.length) throw new Error("JSON 中缺少非空的 records 数组");
+    $("linkOut").value = buildLink(cfg);
+    setMsg("已根据 JSON 生成链接。", "ok");
+  } catch (e) {
+    setMsg("JSON 解析失败：" + (e.message || e), "err");
+  }
+}
+
+function importJson() {
+  try {
+    var cfg = JSON.parse($("jsonBox").value);
+    if (!Array.isArray(cfg.records)) throw new Error("缺少 records 数组");
+    $("records").innerHTML = "";
+    seq = 0;
+    if (cfg.notify) $("notify").value = cfg.notify;
+    if (cfg.min_interval !== undefined) $("min_interval").value = cfg.min_interval;
+    if (cfg.ip_policy) $("ip_policy").value = cfg.ip_policy;
+    if (cfg.ip_urls && cfg.ip_urls.length) $("ip_urls").value = cfg.ip_urls.join(", ");
+    for (var i = 0; i < cfg.records.length; i++) addRecord(cfg.records[i]);
+    setMsg("已导入 " + cfg.records.length + " 条记录到表单。", "ok");
+  } catch (e) {
+    setMsg("导入失败：" + (e.message || e), "err");
+  }
+}
+
+function copyLink() {
+  var v = $("linkOut").value;
+  if (!v) { setMsg("请先生成配置链接", "err"); return; }
+  var ta = $("linkOut");
+  ta.select(); ta.setSelectionRange(0, v.length);
+  function done() { setMsg("链接已复制。发送到手机后用 Safari 打开即可。", "ok"); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(v).then(done, function () { try { document.execCommand("copy"); done(); } catch (e) { setMsg("复制失败，请手动全选复制", "err"); } });
+  } else {
+    try { document.execCommand("copy"); done(); } catch (e) { setMsg("复制失败，请手动全选复制", "err"); }
+  }
+}
+
+function copyJson() {
+  var v = $("jsonBox").value || JSON.stringify(collectConfig(), null, 2);
+  var ta = $("jsonBox");
+  ta.select();
+  try { document.execCommand("copy"); setMsg("JSON 已复制。", "ok"); } catch (e) { setMsg("复制失败，请手动复制", "err"); }
+}
+
+function loadDemo() {
+  $("records").innerHTML = "";
+  seq = 0;
+  addRecord({
+    provider: "cloudflare", domain: "example.com", subdomain: "home", type: "A", ttl: 120,
+    create: true, name: "家里宽带", credentials: { api_token: "这里替换为你的Cloudflare API Token" }
+  });
+  setMsg("已填入示例，请把域名和 Token 换成你自己的。", "ok");
+}
+
+addRecord({
+  provider: "cloudflare", domain: "", subdomain: "", type: "A",
+  credentials: {}
+});
+</script>
+</body>
+</html>

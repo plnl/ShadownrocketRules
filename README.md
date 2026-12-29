@@ -52,6 +52,16 @@ https://raw.githubusercontent.com/plnl/ShadownrocketRules/main/Shadowrocket/opti
 
 > 策略组名称（如 `香港节点`、`Netflix`）需与你的订阅节点命名匹配，导入后按需微调。
 
+### ShadDNS 模块（DDNS + VPS 白名单）
+
+可配置的 DDNS 模块：定时/手动检测公网 IP，同步到 Cloudflare / 阿里云 DNS / 腾讯云 DNSPod 的解析记录（IP 未变不调厂商 API），并附带 VPS 侧「默认封锁全部入站、仅放行白名单」的 nftables 脚本。导入模块即可使用，无需 MITM / 证书。
+
+```text
+https://raw.githubusercontent.com/plnl/ShadownrocketRules/main/Shadowrocket/shaddns/shaddns.module
+```
+
+配置方法、配置项、异常处理与验证要点见 [`Shadowrocket/shaddns/README.md`](./Shadowrocket/shaddns/README.md) 和 [`DESIGN.md`](./Shadowrocket/shaddns/DESIGN.md)。
+
 ---
 
 ## Clash Mi

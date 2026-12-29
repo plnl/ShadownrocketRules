@@ -1,0 +1,45 @@
+{
+  "notify": "change",
+  "min_interval": 0,
+  "records": [
+    {
+      "name": "家里宽带 A 记录（Cloudflare）",
+      "provider": "cloudflare",
+      "domain": "example.com",
+      "subdomain": "home",
+      "type": "A",
+      "ttl": 120,
+      "create": false,
+      "credentials": {
+        "api_token": "REPLACE_WITH_CLOUDFLARE_API_TOKEN__Zone.Read_and_DNS.Edit"
+      }
+    },
+    {
+      "name": "根域 A 记录（阿里云）",
+      "provider": "aliyun",
+      "domain": "example.cn",
+      "subdomain": "@",
+      "type": "A",
+      "ttl": 600,
+      "create": false,
+      "credentials": {
+        "access_key_id": "REPLACE_WITH_ALIYUN_ACCESS_KEY_ID",
+        "access_key_secret": "REPLACE_WITH_ALIYUN_ACCESS_KEY_SECRET"
+      }
+    },
+    {
+      "name": "IPv6 记录（腾讯云）",
+      "provider": "tencent",
+      "domain": "example.cn",
+      "subdomain": "home6",
+      "type": "AAAA",
+      "ttl": 600,
+      "line": "默认",
+      "create": true,
+      "credentials": {
+        "secret_id": "REPLACE_WITH_TENCENT_SECRET_ID",
+        "secret_key": "REPLACE_WITH_TENCENT_SECRET_KEY"
+      }
+    }
+  ]
+}

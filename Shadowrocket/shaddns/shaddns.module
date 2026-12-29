@@ -1,0 +1,15 @@
+#!name=ShadDNS
+#!desc=ShadDNS — 公网 IP 检测 + 多厂商 DDNS 同步（Cloudflare / 阿里云 / 腾讯云）。每 10 分钟检查一次，IP 变化才调用厂商 API；支持手动刷新与多记录同步。
+#!author=plnl
+#!homepage=https://github.com/plnl/ShadownrocketRules/tree/main/Shadowrocket/shaddns
+#!date=2026-12-29
+
+# 使用步骤：
+# 1. 导入本模块并启用（需保持 Shadowrocket 连接）。
+# 2. 用仓库里的 config-helper.html 生成配置链接，在 Safari 打开完成配置。
+# 3. 手动刷新：Safari 打开 http://shaddns.set/refresh    查看状态：http://shaddns.set/status
+# 说明：配置/刷新入口走 http://shaddns.set/ 明文 HTTP，不需要开启 MITM 或安装证书。
+
+[Script]
+ShadDNS 定时刷新 = type=cron,cronexpr="*/10 * * * *",script-path=https://raw.githubusercontent.com/plnl/ShadownrocketRules/main/Shadowrocket/shaddns/shaddns.js,timeout=60,enable=true
+ShadDNS 配置与手动刷新 = type=http-request,pattern=^http:\/\/shaddns\.set\/,script-path=https://raw.githubusercontent.com/plnl/ShadownrocketRules/main/Shadowrocket/shaddns/shaddns.js,timeout=60,enable=true
