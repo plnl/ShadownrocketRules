@@ -1,5 +1,5 @@
 /*
- * ShadDNS v1.1.0 — Shadowrocket DDNS 模块脚本
+ * ShadDNS v1.1.1 — Shadowrocket DDNS 模块脚本
  * ---------------------------------------------------------------------------
  * 入口一（定时）：[Script] type=cron   → 自动检测公网 IP 并同步到解析记录
  * 入口二（手动/配置）：[Script] type=http-request，匹配 ^http://shaddns\.set/
@@ -17,7 +17,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "1.1.0";
+  var VERSION = "1.1.1";
   var KEY_CONFIG = "shaddns.config";
   var KEY_STATE = "shaddns.state";
 
@@ -1451,7 +1451,7 @@
     "  http://shaddns.set/config                        查看当前配置（凭证脱敏）",
     "  http://shaddns.set/clear                         清除配置与本地状态",
     "",
-    "定时刷新由模块内的 cron 脚本完成（默认每 10 分钟，IP 未变化时不调用厂商 API）。"
+    "定时刷新由模块内的 cron 脚本完成（默认每 5 分钟，IP 未变化时不调用厂商 API）。"
   ].join("\n");
 
   async function handleRequest(req) {
@@ -1516,8 +1516,11 @@
 
   function finish(payload) {
     try {
-      if (isHttpTrigger) { $done(payload || {}); }
-      else { $done(); }
+      if (isHttpTrigger) {
+        // http-request 脚本返回本地响应必须包一层 response，
+        // 否则 status/headers/body 会被当成“修改请求”放行到不存在的域名
+        $done({ response: payload || { status: 200, headers: {}, body: "" } });
+      } else { $done(); }
     } catch (e) { /* ignore */ }
   }
 
