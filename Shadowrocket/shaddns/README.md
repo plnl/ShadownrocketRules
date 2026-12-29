@@ -142,7 +142,7 @@ chmod +x shaddns-whitelist.sh
 
 ```bash
 cd Shadowrocket/shaddns
-node tests/run-tests.js        # 28 项，全部通过
+node tests/run-tests.js        # 29 项，全部通过
 ```
 
 覆盖：三家厂商签名（用 Node `crypto` 独立重算 TC3-HMAC-SHA256 / 阿里云 RPC HMAC-SHA1 比对）、列表→更新/创建、81057 并发冲突回退、幂等与漂移纠正、配置变更触发重同步、IP 检测回退与私网过滤、限流重试、凭证/权限错误分类、通知节流、AAAA 归一化、配置校验、手动入口、并发锁、v4/v6 混合。
@@ -178,5 +178,5 @@ Shadowrocket/shaddns/
 ├── README.md                 # 本文件
 ├── DESIGN.md                 # 设计文档：模块结构 / 配置项 / 预期行为 / 异常处理 / 验证要点
 ├── vps/shaddns-whitelist.sh  # VPS 侧默认拒绝 + 白名单（nftables + systemd）
-└── tests/run-tests.js        # 本地自动化测试（Node，28 项）
+└── tests/run-tests.js        # 本地自动化测试（Node，29 项）
 ```
