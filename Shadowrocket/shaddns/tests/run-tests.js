@@ -711,6 +711,83 @@ function verifyTencentRequest(call, secretKey) {
   });
 
   // -------------------------------------------------------------------------
+  await test("v1.1 共识模式：两源一致采信，矛盾放弃", async () => {
+    const env = new MockEnv();
+    env.store["shaddns.config"] = JSON.stringify(baseConfig([cfConfig()], { ip_consensus: true }));
+    env.route("get", "4.ipw.cn", ipRoute(IP_NEW));
+    env.route("get", "myip.ipip.net", ipRoute(IP_NEW));
+    env.route("get", "api-ipv4.ip.sb", ipRoute(IP_OLD));
+    env.route("get", "api.ipify.org", function () { return "ERROR"; });
+    env.route("get", "checkip.amazonaws.com", function () { return "ERROR"; });
+    setupCloudflare(env, () => [{ id: "rec-1", type: "A", name: "home.example.com", content: IP_OLD, ttl: 120, proxied: false }]);
+    const out = await env.run({ request: { url: "http://shaddns.set/refresh" } });
+    assertEq(out.status, 200);
+    assertContains(out.body, "共识 2/3");
+    assertEq(env.callsTo("put", "api.cloudflare.com").length, 1, "共识 IP 应写入");
+
+    const env2 = new MockEnv();
+    env2.store["shaddns.config"] = JSON.stringify(baseConfig([cfConfig()], { ip_consensus: true }));
+    env2.route("get", "4.ipw.cn", ipRoute("45.128.210.131"));
+    env2.route("get", "myip.ipip.net", ipRoute("45.128.210.132"));
+    env2.route("get", "api-ipv4.ip.sb", ipRoute("45.128.210.133"));
+    env2.route("get", "api.ipify.org", function () { return "ERROR"; });
+    env2.route("get", "checkip.amazonaws.com", function () { return "ERROR"; });
+    setupCloudflare(env2, () => [{ id: "rec-1", type: "A", name: "home.example.com", content: IP_OLD, ttl: 120, proxied: false }]);
+    const out2 = await env2.run({ request: { url: "http://shaddns.set/refresh" } });
+    assertEq(out2.status, 500);
+    assertContains(out2.body, "多源不一致");
+    assertEq(env2.callsTo("put", "api.cloudflare.com").length, 0, "矛盾时不应写入");
+  });
+
+  // -------------------------------------------------------------------------
+  await test("v1.1 凭证错误退避：cron 跳过、手动可立即重试", async () => {
+    const env = new MockEnv();
+    env.store["shaddns.config"] = JSON.stringify(baseConfig([cfConfig()]));
+    env.route("get", "4.ipw.cn", ipRoute(IP_NEW));
+    setupCloudflare(env, () => [], {
+      zone: () => ({ status: 401, body: { success: false, errors: [{ code: 10000, message: "Authentication error" }] } })
+    });
+    await env.run(); // cron 触发，凭证错误
+    const st = env.state();
+    const rec = st.records["cloudflare:example.com:home:A"];
+    assert(rec.retry_after > Math.floor(Date.now() / 1000), "应写入 retry_after");
+    const cfCalls = env.callsTo("get", "api.cloudflare.com").length;
+    await env.run(); // cron 再次触发，应退避跳过
+    assertEq(env.callsTo("get", "api.cloudflare.com").length, cfCalls, "退避期不应再调 CF API");
+    const out = await env.run({ request: { url: "http://shaddns.set/refresh" } }); // 手动绕过退避
+    assert(env.callsTo("get", "api.cloudflare.com").length > cfCalls, "手动刷新应绕过退避");
+    assertEq(out.status, 500);
+  });
+
+  // -------------------------------------------------------------------------
+  await test("v1.1 多条同名记录：报错不猜", async () => {
+    const env = new MockEnv();
+    env.store["shaddns.config"] = JSON.stringify(baseConfig([cfConfig()]));
+    env.route("get", "4.ipw.cn", ipRoute(IP_NEW));
+    setupCloudflare(env, () => [
+      { id: "rec-1", type: "A", name: "home.example.com", content: IP_OLD, ttl: 120, proxied: false },
+      { id: "rec-2", type: "A", name: "home.example.com", content: "45.128.210.140", ttl: 120, proxied: false }
+    ]);
+    const out = await env.run({ request: { url: "http://shaddns.set/refresh" } });
+    assertEq(out.status, 500);
+    assertContains(out.body, "清理到一条");
+    assertEq(env.callsTo("put", "api.cloudflare.com").length, 0, "多条时不应写入");
+  });
+
+  // -------------------------------------------------------------------------
+  await test("v1.1 Cloudflare 新建默认 TTL=60", async () => {
+    const env = new MockEnv();
+    env.store["shaddns.config"] = JSON.stringify(baseConfig([cfConfig({ ttl: null, create: true })]));
+    env.route("get", "4.ipw.cn", ipRoute(IP_NEW));
+    setupCloudflare(env, () => []);
+    const out = await env.run({ request: { url: "http://shaddns.set/refresh" } });
+    assertEq(out.status, 200);
+    const posts = env.callsTo("post", "api.cloudflare.com");
+    assertEq(posts.length, 1);
+    assertEq(JSON.parse(posts[0].body).ttl, 60, "新建 TTL 默认 60");
+  });
+
+  // -------------------------------------------------------------------------
   console.log("");
   if (failures.length) {
     console.error(failures.length + " failed, " + passed + " passed");
