@@ -131,7 +131,13 @@ class MockEnv {
         if (finished) return;
         finished = true;
         clearTimeout(timer);
-        resolve(payload);
+        // http-request 本地响应格式为 {response:{status,headers,body}}，测试里解包
+        if (payload && payload.response) {
+          env.lastDonePayload = payload;
+          resolve(payload.response);
+        } else {
+          resolve(payload);
+        }
       };
       vm.createContext(sb);
       try {
@@ -785,6 +791,15 @@ function verifyTencentRequest(call, secretKey) {
     const posts = env.callsTo("post", "api.cloudflare.com");
     assertEq(posts.length, 1);
     assertEq(JSON.parse(posts[0].body).ttl, 60, "新建 TTL 默认 60");
+  });
+
+  // -------------------------------------------------------------------------
+  await test("v1.1.1 http 入口返回 {response:{...}} 本地响应格式", async () => {
+    const env = new MockEnv();
+    const out = await env.run({ request: { url: "http://shaddns.set/status" } });
+    assert(env.lastDonePayload && env.lastDonePayload.response, "$done 必须包 response 层");
+    assertEq(out.status, 200);
+    assertContains(out.body, "ShadDNS 状态");
   });
 
   // -------------------------------------------------------------------------
