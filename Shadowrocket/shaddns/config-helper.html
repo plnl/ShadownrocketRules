@@ -74,10 +74,16 @@
         <input type="number" id="min_interval" min="0" placeholder="0 或留空 = 不去抖">
       </label>
       <label class="f">IP 检测出口策略（可选）
-        <input type="text" id="ip_policy" placeholder="如 DIRECT（留空 = 跟随规则）">
+        <input type="text" id="ip_policy" placeholder="推荐填 DIRECT（留空 = 跟随规则）">
+      </label>
+      <label class="f">IP 多源共识（可选）
+        <select id="ip_consensus">
+          <option value="">关闭 — 首个成功源即采信（默认，蜂窝网络推荐）</option>
+          <option value="1">开启 — 至少两源一致才采信，矛盾本轮放弃</option>
+        </select>
       </label>
       <label class="f">IPv4 检测源（可选，逗号分隔）
-        <input type="text" id="ip_urls" placeholder="留空 = 4.ipw.cn, myip.ipip.net, api-ipv4.ip.sb/ip">
+        <input type="text" id="ip_urls" placeholder="留空 = 内置 5 个源（ipw/ipip/ip.sb/ipify/amazonaws）">
       </label>
     </div>
     <div class="tip">提示：检测「本机公网出口 IP」时，默认源为国内明文 IP 回显站，按你的分流规则一般会直连；若你的规则把国外流量全走代理、且有 DIRECT 规则匹配国内域名，检测到的就是家宽公网 IP。若检测到的是代理出口 IP，请确认上述域名走 DIRECT，或把 ip_policy 设为 DIRECT。</div>
@@ -300,6 +306,7 @@ function collectConfig() {
   if (mi !== "") cfg.min_interval = parseInt(mi, 10) || 0;
   var pol = $("ip_policy").value.trim();
   if (pol) cfg.ip_policy = pol;
+  if ($("ip_consensus").value === "1") cfg.ip_consensus = true;
   var urls = $("ip_urls").value.trim();
   if (urls) {
     cfg.ip_urls = urls.split(/[\s,，]+/).map(function (s) { return s.trim(); }).filter(function (s) { return /^https?:\/\//i.test(s); });
@@ -357,6 +364,7 @@ function importJson() {
     if (cfg.notify) $("notify").value = cfg.notify;
     if (cfg.min_interval !== undefined) $("min_interval").value = cfg.min_interval;
     if (cfg.ip_policy) $("ip_policy").value = cfg.ip_policy;
+    $("ip_consensus").value = cfg.ip_consensus ? "1" : "";
     if (cfg.ip_urls && cfg.ip_urls.length) $("ip_urls").value = cfg.ip_urls.join(", ");
     for (var i = 0; i < cfg.records.length; i++) addRecord(cfg.records[i]);
     setMsg("已导入 " + cfg.records.length + " 条记录到表单。", "ok");
