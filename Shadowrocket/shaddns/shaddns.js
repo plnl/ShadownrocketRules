@@ -1,5 +1,5 @@
 /*
- * ShadDNS v1.1.1 — Shadowrocket DDNS 模块脚本
+ * ShadDNS v1.1.2 — Shadowrocket DDNS 模块脚本
  * ---------------------------------------------------------------------------
  * 入口一（定时）：[Script] type=cron   → 自动检测公网 IP 并同步到解析记录
  * 入口二（手动/配置）：[Script] type=http-request，匹配 ^http://shaddns\.set/
@@ -17,7 +17,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "1.1.1";
+  var VERSION = "1.1.2";
   var KEY_CONFIG = "shaddns.config";
   var KEY_STATE = "shaddns.state";
 
@@ -1420,10 +1420,17 @@
   // =========================================================================
 
   function textResp(status, text) {
+    // 用 text/html + <pre> 包一层，避免 Chrome 把 text/plain 当下载文件
+    var esc = String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    var html = "<!doctype html><html><head><meta charset=\"utf-8\">" +
+      "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+      "<title>ShadDNS</title></head><body>" +
+      "<pre style=\"font:14px/1.6 -apple-system,monospace;white-space:pre-wrap;word-break:break-all\">" +
+      esc + "</pre></body></html>";
     return {
       status: status,
-      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
-      body: text
+      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+      body: html
     };
   }
 
