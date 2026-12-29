@@ -41,5 +41,6 @@
         "secret_key": "REPLACE_WITH_TENCENT_SECRET_KEY"
       }
     }
-  ]
+  ],
+  "ip_policy": "DIRECT"
 }
