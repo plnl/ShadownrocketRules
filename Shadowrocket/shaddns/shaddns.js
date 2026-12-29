@@ -1,5 +1,5 @@
 /*
- * ShadDNS v1.0.0 — Shadowrocket DDNS 模块脚本
+ * ShadDNS v1.1.0 — Shadowrocket DDNS 模块脚本
  * ---------------------------------------------------------------------------
  * 入口一（定时）：[Script] type=cron   → 自动检测公网 IP 并同步到解析记录
  * 入口二（手动/配置）：[Script] type=http-request，匹配 ^http://shaddns\.set/
@@ -17,11 +17,12 @@
 (function () {
   "use strict";
 
-  var VERSION = "1.0.0";
+  var VERSION = "1.1.0";
   var KEY_CONFIG = "shaddns.config";
   var KEY_STATE = "shaddns.state";
 
-  var DEFAULT_IP_URLS_V4 = ["https://4.ipw.cn", "https://myip.ipip.net", "https://api-ipv4.ip.sb/ip"];
+  var DEFAULT_IP_URLS_V4 = ["https://4.ipw.cn", "https://myip.ipip.net", "https://api-ipv4.ip.sb/ip",
+    "https://api.ipify.org", "https://checkip.amazonaws.com"];
   var DEFAULT_IP_URLS_V6 = ["https://6.ipw.cn", "https://api-ipv6.ip.sb/ip"];
 
   // =========================================================================
@@ -595,6 +596,7 @@
       if (!out.ip_urls_v6.length) { delete out.ip_urls_v6; }
     }
     if (typeof raw.ip_policy === "string" && raw.ip_policy.trim()) { out.ip_policy = raw.ip_policy.trim(); }
+    if (raw.ip_consensus === true) { out.ip_consensus = true; }
 
     var seen = {};
     for (var i = 0; i < raw.records.length; i++) {
@@ -732,6 +734,7 @@
       urls = (cfg.ip_urls && cfg.ip_urls.length) ? cfg.ip_urls : DEFAULT_IP_URLS_V4;
     }
     var errors = [];
+    var found = []; // 共识模式收集全部结果；默认模式首个成功即返回
     for (var i = 0; i < urls.length; i++) {
       var u = urls[i];
       try {
@@ -741,10 +744,24 @@
         if (resp.status !== 200) { errors.push(hostOf(u) + " HTTP " + resp.status); continue; }
         var ip = extractIp(resp.body, type);
         if (!ip) { errors.push(hostOf(u) + " 无有效公网 IP"); continue; }
-        return { ip: ip, source: hostOf(u) };
+        if (!cfg.ip_consensus) { return { ip: ip, source: hostOf(u) }; }
+        found.push({ ip: ip, source: hostOf(u) });
       } catch (e) {
         errors.push(hostOf(u) + " " + ((e && e.message) || e));
       }
+    }
+    if (cfg.ip_consensus && found.length) {
+      // 多源共识（可选）：至少两个源一致才采信；只有一个源成功时采信该源；
+      // 多个源互相矛盾则本轮放弃，避免把错误 IP 写进解析/白名单。
+      // 注意蜂窝 CGNAT 地址池可能每次连接出口不同，此模式默认关闭。
+      var count = {};
+      found.forEach(function (f) { count[f.ip] = (count[f.ip] || 0) + 1; });
+      var best = found[0];
+      found.forEach(function (f) { if (count[f.ip] > count[best.ip]) { best = f; } });
+      if (count[best.ip] >= 2 || found.length === 1) {
+        return { ip: best.ip, source: best.source + "（共识 " + count[best.ip] + "/" + found.length + "）" };
+      }
+      throw makeErr("公网 IP 检测多源不一致：" + found.map(function (f) { return f.source + "=" + f.ip; }).join("，") + "，本轮放弃更新", "ip_detect");
     }
     throw makeErr("公网 IPv" + (type === "AAAA" ? "6" : "4") + " 检测失败：" + errors.join("；"), "ip_detect");
   }
@@ -810,7 +827,7 @@
     if (rec.proxied) { return 1; }
     if (rec.ttl) { return rec.ttl; }
     if (existing && existing.ttl) { return existing.ttl; }
-    return 1;
+    return 60; // 新建默认 60 而非自动(1)，让服务器白名单更快跟随
   }
 
   async function cfFind(zoneId, name, type, headers) {
@@ -828,6 +845,9 @@
     var name = fqdn(rec);
     var zoneId = rec.zone_id || await cfZoneId(rec.domain, headers);
     var items = await cfFind(zoneId, name, type, headers);
+    if (items.length > 1) {
+      throw makeErr("Cloudflare 中 " + name + " (" + type + ") 有 " + items.length + " 条记录，DDNS 无法判断更新哪条，请先在控制台清理到一条", "invalid");
+    }
     if (items.length) {
       var existing = items[0];
       var wantTtl = cfWantedTtl(rec, existing);
@@ -952,7 +972,9 @@
       if (!list.length) { break; }
       for (var i = 0; i < list.length; i++) {
         var r = list[i];
-        if (String(r.RR).toLowerCase() === label.toLowerCase() && String(r.Type).toUpperCase() === type) { matches.push(r); }
+        var wantLine = rec.line || "default";
+        if (String(r.RR).toLowerCase() === label.toLowerCase() && String(r.Type).toUpperCase() === type &&
+            String(r.Line || "default") === wantLine) { matches.push(r); }
       }
       var total = parseInt(data.TotalCount, 10) || 0;
       if (page * 100 >= total) { break; }
@@ -964,6 +986,9 @@
     var cred = rec.credentials || {};
     var label = subLabel(rec);
     var matches = await aliFind(rec, type, cred);
+    if (matches.length > 1) {
+      throw makeErr("阿里云 DNS 中 " + fqdn(rec) + " (" + type + ") 同线路有 " + matches.length + " 条记录，DDNS 无法判断更新哪条，请先清理到一条", "invalid");
+    }
     if (matches.length) {
       var ex = matches[0];
       var sameValue = normalizeIp(ex.Value) === normalizeIp(ip);
@@ -1076,7 +1101,8 @@
     for (var i = 0; i < list.length; i++) {
       var item = list[i];
       var name = String(item.Name === undefined ? item.SubDomain : item.Name).toLowerCase();
-      if (name === label.toLowerCase() && String(item.Type).toUpperCase() === type) { matches.push(item); }
+      if (name === label.toLowerCase() && String(item.Type).toUpperCase() === type &&
+          (!rec.line || String(item.Line || "默认") === rec.line)) { matches.push(item); }
     }
     return matches;
   }
@@ -1097,6 +1123,9 @@
     var cred = rec.credentials || {};
     var label = subLabel(rec);
     var matches = await tcFind(rec, type, cred);
+    if (matches.length > 1) {
+      throw makeErr("腾讯云 DNSPod 中 " + fqdn(rec) + " (" + type + ") 有 " + matches.length + " 条记录（多线路时请在配置里指定 line），DDNS 无法判断更新哪条", "invalid");
+    }
     if (matches.length) {
       var ex = matches[0];
       var sameValue = normalizeIp(ex.Value) === normalizeIp(ip);
@@ -1226,11 +1255,21 @@
           continue;
         }
 
+        // 凭证/权限类永久错误退避：cron 跳过未到重试时间的记录，避免每轮刷厂商 API
+        // 触发风控；手动刷新与配置变更（cfg_hash 不同）不受退避限制
+        if (trigger !== "manual" && prev && prev.retry_after && prev.retry_after > now && prev.cfg_hash === hash) {
+          report.results.push({
+            key: key, fqdn: name, type: type, provider: rec.provider, action: "skipped",
+            ip: ip, error: prev.error, category: prev.category, retry_after: prev.retry_after
+          });
+          continue;
+        }
+
         try {
           var r = await syncRecord(rec, type, ip);
           state.records[key] = {
             ip: ip, record_id: r.record_id || "", status: "ok", synced_at: now,
-            cfg_hash: hash, error: null, category: null, fails: 0
+            cfg_hash: hash, error: null, category: null, fails: 0, retry_after: 0
           };
           report.results.push({
             key: key, fqdn: name, type: type, provider: rec.provider,
@@ -1240,12 +1279,20 @@
           report.ok = false;
           var emsg = (e && e.message) || String(e);
           var ecat = (e && e.category) || "error";
+          var fails = ((prev && prev.fails) || 0) + 1;
+          var retryAfter = 0;
+          if (ecat === "auth" || ecat === "permission") {
+            var delays = [1800, 3600, 10800, 21600]; // 30m / 1h / 3h / 6h
+            retryAfter = now + delays[Math.min(fails - 1, delays.length - 1)];
+          } else if (ecat === "rate_limit") {
+            retryAfter = now + 900;
+          }
           state.records[key] = {
             ip: prev && prev.ip ? prev.ip : null,
             record_id: prev && prev.record_id ? prev.record_id : "",
             status: "error", synced_at: prev && prev.synced_at ? prev.synced_at : 0,
-            cfg_hash: hash, error: emsg, category: ecat, fails: ((prev && prev.fails) || 0) + 1,
-            checked_at: now
+            cfg_hash: hash, error: emsg, category: ecat, fails: fails,
+            checked_at: now, retry_after: retryAfter
           };
           report.results.push({ key: key, fqdn: name, type: type, provider: rec.provider, action: "error", category: ecat, error: emsg, ip: ip });
         }
@@ -1289,6 +1336,8 @@
         lines.push("✅ 已更新 " + label + "：" + (r.old || "?") + " → " + r.ip);
       } else if (r.action === "created") {
         lines.push("✅ 已创建 " + label + " → " + r.ip);
+      } else if (r.action === "skipped") {
+        lines.push("⏳ 退避中 " + label + "：" + (r.error || "") + "（" + formatTime(r.retry_after || 0) + " 后重试，手动刷新可立即重试）");
       } else if (r.action === "unchanged") {
         lines.push("• 未变化 " + label + " = " + r.ip + (r.fast ? "（本地状态命中，未调用 API）" : ""));
       } else {
@@ -1321,7 +1370,8 @@
       if (st.status === "ok") {
         lines.push(" - " + name + "：✅ " + st.ip + " @ " + formatTime(st.synced_at || 0));
       } else {
-        lines.push(" - " + name + "：❌ " + (st.error || "失败") + "（连续失败 " + (st.fails || 1) + " 次" + (st.ip ? "，上次成功 IP " + st.ip : "") + "）");
+        lines.push(" - " + name + "：❌ " + (st.error || "失败") + "（连续失败 " + (st.fails || 1) + " 次" + (st.ip ? "，上次成功 IP " + st.ip : "") +
+          (st.retry_after && st.retry_after > nowSec() ? "，退避至 " + formatTime(st.retry_after) : "") + "）");
       }
     }
     if (state.last_summary) { lines.push("最近摘要: " + state.last_summary); }
